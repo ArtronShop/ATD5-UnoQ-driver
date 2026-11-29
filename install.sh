@@ -1,5 +1,5 @@
 #!/bin/sh
-# Installer for the ATD5 UNO Q add-on board: WKS50095 display + touch, a CSI camera, and the
+# Installer for the ATD5 UNO Q add-on board: display + touch, a CSI camera, and the
 # audio fixes. It asks five questions, one step at a time, then installs everything in one go.
 #
 #   sudo sh install.sh
@@ -101,7 +101,7 @@ for arg in "$@"; do
 	esac
 done
 
-echo "ATD5 UNO Q add-on installer: WKS50095 display + touch, camera, audio fixes"
+echo "ATD5 UNO Q add-on installer: display + touch, camera, audio fixes"
 [ "$DRY_RUN" != 1 ] || echo "(dry run: nothing will be changed)"
 [ ! -r "$CONF" ] || echo "(the settings of the previous installation are offered as the defaults)"
 

@@ -20,8 +20,13 @@ cmp -s "$SRC" "$ESP_DTB.new" || { rm -f "$ESP_DTB.new"; echo "copy verify failed
 mv "$ESP_DTB.new" "$ESP_DTB"
 sync
 
-rm -f "/lib/modules/$KVER/updates/panel-ilitek-ili9881d.ko" /etc/modprobe.d/ili9881d.conf \
-	/etc/X11/xorg.conf.d/90-wks50095-rotate.conf
+rm -f "/lib/modules/$KVER/updates/panel-ilitek-ili9881d.ko" /etc/modprobe.d/ili9881d.conf
+# The X rotation file written by install.sh. Earlier versions used another name, so match by content.
+for rotate_file in /etc/X11/xorg.conf.d/90-*-rotate.conf; do
+	if [ -f "$rotate_file" ] && grep -q 'Identifier "DSI-1"' "$rotate_file"; then
+		rm -f "$rotate_file"
+	fi
+done
 depmod -a "$KVER"
 
 echo "restored stock DTB from $SRC and removed the module. Reboot to apply."

@@ -16,7 +16,7 @@
 # What it changes (all undone by rollback.sh):
 #   - /lib/modules/<kernel>/updates/panel-ilitek-ili9881d.ko  (+ depmod)
 #   - /etc/modprobe.d/ili9881d.conf                           (module options)
-#   - /etc/X11/xorg.conf.d/90-wks50095-rotate.conf            (rotation of the X desktop)
+#   - /etc/X11/xorg.conf.d/90-atd5-rotate.conf                (rotation of the X desktop)
 #   - /boot/efi/dtb/qcom/qrb2210-arduino-imola.dtb            (backed up first)
 # This replaces the whole device tree, so a camera added by ../imx219-camera/install.sh has to be
 # installed again afterwards.
@@ -49,7 +49,7 @@ done
 HERE="$(cd "$(dirname "$0")" && pwd)"
 KVER="$(uname -r)"
 ESP_DTB=/boot/efi/dtb/qcom/qrb2210-arduino-imola.dtb
-NEW_DTB="$HERE/build/imola-wks50095-${LANES}lane.dtb"
+NEW_DTB="$HERE/build/imola-atd5-${LANES}lane.dtb"
 KO="$HERE/panel-ilitek-ili9881d.ko"
 BACKUP_DIR=/home/arduino/dtb-backup
 
@@ -102,7 +102,14 @@ case "$ROTATION" in
 270) XROTATE=left ;;
 esac
 mkdir -p /etc/X11/xorg.conf.d
-cat > /etc/X11/xorg.conf.d/90-wks50095-rotate.conf <<XEOF
+# Earlier versions of this installer wrote the file under another name. Remove any such file (found
+# by its content) so that two Monitor sections for DSI-1 cannot disagree about the rotation.
+for old in /etc/X11/xorg.conf.d/90-*-rotate.conf; do
+	if [ -f "$old" ] && grep -q 'Identifier "DSI-1"' "$old"; then
+		rm -f "$old"
+	fi
+done
+cat > /etc/X11/xorg.conf.d/90-atd5-rotate.conf <<XEOF
 Section "Monitor"
 	Identifier "DSI-1"
 	Option "Rotate" "$XROTATE"

@@ -38,6 +38,6 @@ for n in 4 2; do
 	sed -e '/#include/d' -e 's/GPIO_ACTIVE_LOW/1/g' -e 's/GPIO_ACTIVE_HIGH/0/g' \
 		-e "s/@ROTATION@/$ROTATION/" -e "s/@TOUCH_FLAGS@/$TOUCH_FLAGS/" "$src" > "build/ov$n.dts"
 	dtc -@ -q -I dts -O dtb -o "build/ov$n.dtbo" "build/ov$n.dts"
-	fdtoverlay -i "$BASE" -o "build/imola-wks50095-${n}lane.dtb" "build/ov$n.dtbo"
-	echo "built build/imola-wks50095-${n}lane.dtb (rotation $ROTATION)"
+	fdtoverlay -i "$BASE" -o "build/imola-atd5-${n}lane.dtb" "build/ov$n.dtbo"
+	echo "built build/imola-atd5-${n}lane.dtb (rotation $ROTATION)"
 done
