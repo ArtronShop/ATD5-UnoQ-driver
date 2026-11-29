@@ -1,0 +1,38 @@
+{
+    "current_status": {
+        "status": true,
+        "created_at": "@BOOT_ID@",
+        "devices": {
+            "camera0": {
+                "option": "type1-2lanes",
+                "created_at": "@BOOT_ID@"
+            },
+            "camera1": {
+                "option": "none",
+                "created_at": "@BOOT_ID@"
+            },
+            "display": {
+                "option": "none",
+                "created_at": "@BOOT_ID@"
+            }
+        }
+    },
+    "next_status": {
+        "status": true,
+        "created_at": "@BOOT_ID@",
+        "devices": {
+            "camera0": {
+                "option": "type1-2lanes",
+                "created_at": "@BOOT_ID@"
+            },
+            "camera1": {
+                "option": "none",
+                "created_at": "@BOOT_ID@"
+            },
+            "display": {
+                "option": "none",
+                "created_at": "@BOOT_ID@"
+            }
+        }
+    }
+}

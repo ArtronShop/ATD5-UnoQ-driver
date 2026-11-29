@@ -1,0 +1,4 @@
+# Allow the video group to use DMA heaps for camera buffers
+# (same rule as Arduino's arduino-linux-config package, which is not installed on this image).
+KERNEL=="udmabuf", GROUP="video", MODE="0660"
+SUBSYSTEM=="dma_heap", GROUP="video", MODE="0660"

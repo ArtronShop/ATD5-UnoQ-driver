@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Camera overlay, separate from the display one: Raspberry Pi Camera Module 2 (IMX219) on
+ * CSI0 / CCI bus 0 (CCI_I2C_SCL0/SDA0 = JMEDIA 51/53), 2 data lanes, laid out like Arduino's
+ * media-carrier imx219-csi0-2lanes overlay but with the PCA9555 outputs replaced by SoC GPIOs:
+ *   CAM0_PWR   SOC_GPIO_101 (JMISC pin 52)  camera supply enable   (Arduino: PCA9555 P1)
+ *   CAM0_GPIO1 SOC_GPIO_98  (JMISC pin 46)  sensor reset           (Arduino: PCA9555 P0)
+ * CSI0 lanes on JMEDIA: clock 33/35, data0 21/23, data1 27/29. CAM1 (CSI1 / CCI bus 1) is not populated.
+ * Level shifters sit between the SoC (1.8 V) and the camera on every line.
+ * Uses only labels of the base DTB, so it applies with or without the display overlay.
+ */
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/gpio/gpio.h>
+
+/* Bring up the camera control bus (CCI). */
+&cci {
+	status = "okay";
+};
+
+/*
+ * Camera, as in Arduino's imx219-csi0-2lanes overlay with the PCA9555 outputs replaced by SoC GPIOs.
+ * The sensor's 24 MHz clock comes from the oscillator on the camera module.
+ */
+&tlmm {
+	cam0_pwr_state: cam0-pwr-state {
+		pins = "gpio101";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam0_rst_state: cam0-rst-state {
+		pins = "gpio98";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+};
+
+&{/} {
+	cam0_pwr: regulator-cam0-pwr {
+		compatible = "regulator-fixed";
+		regulator-name = "cam0-pwr";
+		startup-delay-us = <100000>;
+		gpios = <&tlmm 101 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		pinctrl-names = "default";
+		pinctrl-0 = <&cam0_pwr_state>;
+	};
+
+	clocks {
+		cam_clk: cam-clk {
+			compatible = "fixed-clock";
+			#clock-cells = <0>;
+			clock-frequency = <24000000>;
+			clock-output-names = "cam24m";
+		};
+	};
+};
+
+&camss {
+	vdda-csiphy-1p2-supply = <&pm4125_l5>;
+	vdda-pll-1p8-supply = <&pm4125_l13>;
+	status = "okay";
+
+	ports {
+		port@0 {
+			csi0_ep: endpoint {
+				data-lanes = <0 1>;
+				remote-endpoint = <&imx219_ep>;
+			};
+		};
+	};
+};
+
+&cci_i2c0 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	sensor@10 {
+		compatible = "sony,imx219";
+		reg = <0x10>;
+		orientation = <2>;		/* external camera */
+		rotation = <0>;
+		clocks = <&cam_clk>;
+		VDIG-supply = <&cam0_pwr>;
+		VANA-supply = <&cam0_pwr>;
+		VDDL-supply = <&cam0_pwr>;
+		reset-gpios = <&tlmm 98 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&cam0_rst_state>;
+
+		port {
+			imx219_ep: endpoint {
+				remote-endpoint = <&csi0_ep>;
+				clock-lanes = <0>;
+				data-lanes = <1 2>;
+				link-frequencies = /bits/ 64 <456000000>;
+			};
+		};
+	};
+};

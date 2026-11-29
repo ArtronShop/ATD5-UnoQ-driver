@@ -1,0 +1,111 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Camera overlay, separate from the display one: OmniVision OV5647 (Raspberry Pi Camera v1.3 and the
+ * many clones of it) on CSI0 / CCI bus 0 (CCI_I2C_SCL0/SDA0 = JMEDIA 51/53), 2 data lanes.
+ * Same wiring as the IMX219 overlay: Arduino's media-carrier layout with the PCA9555 outputs replaced
+ * by SoC GPIOs:
+ *   CAM0_PWR   SOC_GPIO_101 (JMISC pin 52)  camera supply enable (the module's own regulators)
+ *   CAM0_GPIO1 SOC_GPIO_98  (JMISC pin 46)  sensor PWDN, active high (driver: "pwdn-gpios")
+ * CSI0 lanes on JMEDIA: clock 33/35, data0 21/23, data1 27/29. CAM1 (CSI1 / CCI bus 1) is not populated.
+ * Level shifters sit between the SoC (1.8 V) and the camera on every line.
+ * Uses only labels of the base DTB, so it applies with or without the display overlay.
+ *
+ * What the mainline ov5647 driver (v7.0) needs from the device tree:
+ *   - xclk must be exactly 25 MHz (the Pi v1 module has a 25 MHz oscillator on board)
+ *   - supplies avdd / dovdd / dvdd (all tied to the one enable here)
+ *   - pwdn-gpios is optional; the driver drives it low to power the sensor up. On the Pi v1 module the
+ *     sensor is powered through the enable line, so this pin is a harmless extra there. If the clone
+ *     you use leaves pin 12 unconnected, nothing changes; if it uses it as PWDN, this is what is needed.
+ *   - link-frequencies is not needed (the driver has its own table); clock-noncontinuous is optional
+ */
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/gpio/gpio.h>
+
+/* Bring up the camera control bus (CCI). */
+&cci {
+	status = "okay";
+};
+
+&tlmm {
+	cam0_pwr_state: cam0-pwr-state {
+		pins = "gpio101";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	cam0_pwdn_state: cam0-pwdn-state {
+		pins = "gpio98";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+};
+
+&{/} {
+	cam0_pwr: regulator-cam0-pwr {
+		compatible = "regulator-fixed";
+		regulator-name = "cam0-pwr";
+		startup-delay-us = <100000>;
+		gpios = <&tlmm 101 GPIO_ACTIVE_HIGH>;
+		enable-active-high;
+		pinctrl-names = "default";
+		pinctrl-0 = <&cam0_pwr_state>;
+	};
+
+	clocks {
+		cam_clk25: cam-clk25 {
+			compatible = "fixed-clock";
+			#clock-cells = <0>;
+			clock-frequency = <25000000>;
+			clock-output-names = "cam25m";
+		};
+	};
+};
+
+&camss {
+	vdda-csiphy-1p2-supply = <&pm4125_l5>;
+	vdda-pll-1p8-supply = <&pm4125_l13>;
+	status = "okay";
+
+	ports {
+		port@0 {
+			csi0_ep: endpoint {
+				data-lanes = <0 1>;
+				remote-endpoint = <&ov5647_ep>;
+			};
+		};
+	};
+};
+
+&cci_i2c0 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	/* The base DTB runs this bus at 400 kHz. A Pi-camera v1.3 clone fails the long init write
+	 * sequence at that speed (CCI queue timeouts), so run it at 100 kHz. */
+	clock-frequency = <100000>;
+
+	sensor@36 {
+		compatible = "ovti,ov5647";
+		reg = <0x36>;
+		orientation = <2>;		/* external camera */
+		rotation = <0>;
+		clocks = <&cam_clk25>;
+		avdd-supply = <&cam0_pwr>;
+		dovdd-supply = <&cam0_pwr>;
+		dvdd-supply = <&cam0_pwr>;
+		pwdn-gpios = <&tlmm 98 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&cam0_pwdn_state>;
+
+		port {
+			ov5647_ep: endpoint {
+				remote-endpoint = <&csi0_ep>;
+				clock-lanes = <0>;
+				data-lanes = <1 2>;
+			};
+		};
+	};
+};

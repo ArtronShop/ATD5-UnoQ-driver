@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * UNO Q MIPI-DSI, 4 data lanes, to the WKS50095 (ILI9881D) panel with a GT911 touch.
+ * For 2 lanes use unoq-display-ili9881d-2lane.dtso.
+ * This is a template: build-dtb.sh replaces the two @...@ markers (rotation and touch
+ * flags) before compiling, so do not run dtc on it directly.
+ *
+ * Wiring (JMISC, 1.8 V SoC side):
+ *   LCD RESET    GPIO100             JMISC pin 50
+ *   LCD BL EN    GPIO18              JMISC pin 49
+ *   Touch RESET  GPIO99              JMISC pin 48
+ *   Touch SDA    GPIO0 (SOC_GPIO_0_SE0)  JMISC pin 37  -> &i2c0 (QUP SE0)
+ *   Touch SCL    GPIO1 (SOC_GPIO_1_SE0)  JMISC pin 39
+ * Touch INT is not wired: the Goodix driver then polls (~17 ms).
+ * The RESET lines are pulled up on the add-on board, so the SoC pins use no bias.
+ * VDD is a fixed 3.3 V rail.
+ */
+/dts-v1/;
+/plugin/;
+
+#include <dt-bindings/gpio/gpio.h>
+
+&{/} {
+	panel_vdd: regulator-panel-vdd {
+		compatible = "regulator-fixed";
+		regulator-name = "panel_vdd";
+		regulator-always-on;
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+	};
+};
+
+&tlmm {
+	lcd_rst_state: lcd-rst-state {
+		pins = "gpio100";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	lcd_bl_state: lcd-bl-state {
+		pins = "gpio18";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+
+	touch_rst_state: touch-rst-state {
+		pins = "gpio99";
+		function = "gpio";
+		drive-strength = <2>;
+		bias-disable;
+	};
+};
+
+&mdss_dsi0 {
+	#address-cells = <1>;
+	#size-cells = <0>;
+	status = "okay";
+
+	panel@0 {
+		compatible = "mycompany,wks50095";
+		reg = <0>;
+
+		vdd-supply = <&panel_vdd>;
+		reset-gpios = <&tlmm 100 GPIO_ACTIVE_LOW>;
+		backlight-gpios = <&tlmm 18 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&lcd_rst_state>, <&lcd_bl_state>;
+
+		/*
+		 * How far the panel is turned, in degrees counter-clockwise from its
+		 * native portrait position. build-dtb.sh fills in the value from the
+		 * rotation the installer asked for: 0, 90, 180 or 270. 270 (native left
+		 * edge up = landscape) is the one verified on the hardware; 90 came up
+		 * upside down. fbcon uses this property; this Xorg ignores it (install.sh
+		 * writes an xorg.conf.d "Rotate" entry instead) and raw /dev/fb0 clients
+		 * such as LVGL rotate themselves.
+		 */
+		rotation = <@ROTATION@>;
+
+		port {
+			panel_in: endpoint {
+				remote-endpoint = <&mdss_dsi0_out>;
+			};
+		};
+	};
+};
+
+&mdss_dsi0_out {
+	remote-endpoint = <&panel_in>;
+	data-lanes = <0 1 2 3>;
+};
+
+&i2c0 {
+	/* Address 0x5d (INT low at reset); a GT911 strapped the other way answers at 0x14. */
+	touchscreen@5d {
+		compatible = "goodix,gt911";
+		reg = <0x5d>;
+		reset-gpios = <&tlmm 99 GPIO_ACTIVE_HIGH>;
+		pinctrl-names = "default";
+		pinctrl-0 = <&touch_rst_state>;
+
+		/*
+		 * Raw GT911 axes are x 0..719, y 0..1279 (portrait), and on this panel raw
+		 * y runs the opposite way to the picture. The kernel inverts first (using
+		 * the raw maxima) and then swaps, so build-dtb.sh picks the flags that turn
+		 * the touch coordinates the same way as the picture (rotation above):
+		 *    0   inverted-y                         X = raw_x         Y = 1279 - raw_y
+		 *   90   swapped-x-y                        X = raw_y         Y = raw_x
+		 *  180   inverted-x                         X = 719 - raw_x   Y = raw_y
+		 *  270   inverted-x inverted-y swapped-x-y  X = 1279 - raw_y  Y = 719 - raw_x
+		 * (landscape reports X 0..1279, Y 0..719). 270 is the verified one.
+		 */
+		@TOUCH_FLAGS@
+	};
+};
