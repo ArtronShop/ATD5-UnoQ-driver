@@ -118,7 +118,14 @@ if [ "$DRY_RUN" != 1 ] && [ "$(id -u)" != 0 ]; then
 	echo "run with sudo:  sudo sh $SELF" >&2
 	exit 1
 fi
-grep -qa Imola /proc/device-tree/model 2>/dev/null || problem "this does not look like an Arduino UNO Q"
+# The board is recognised by its device tree "compatible" (arduino,imola), which every UNO Q device
+# tree carries. The "model" text is not stable: it reads "Arduino SA,Imola" with the original
+# image and "Arduino UnoQ" with the 7.x kernel, so it is only the fallback.
+is_unoq() {
+	grep -qa 'arduino,imola' /proc/device-tree/compatible 2>/dev/null && return 0
+	grep -qaiE 'imola|uno ?q' /proc/device-tree/model 2>/dev/null
+}
+is_unoq || problem "this does not look like an Arduino UNO Q"
 for dir in "$DISPLAY_DIR" "$IMX219_DIR" "$OV5647_DIR" "$AUDIO_DIR"; do
 	[ -f "$dir/install.sh" ] || problem "missing folder $dir (it must sit next to this script)"
 done
