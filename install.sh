@@ -21,7 +21,8 @@
 #   a. runs ili9881d-driver/install.sh with the chosen rotation, lanes and test pattern
 #      (builds the panel module, builds the device tree, installs both, rotates the X desktop)
 #   b. runs the install.sh of the chosen camera folder
-#   c. if audio was confirmed, runs audio-fix/install.sh as the desktop user
+#   c. if audio was confirmed, runs audio-fix/adsp-firmware.sh (as root: makes sure the sound card
+#      appears at boot) and then audio-fix/install.sh as the desktop user
 # The display installer replaces the whole device tree in /boot/efi, and each camera installer
 # adds its overlay on top of whatever device tree is installed, so the display always goes first.
 # That is also why one run always installs both: running it again with other answers is the way to
@@ -129,6 +130,7 @@ is_unoq || problem "this does not look like an Arduino UNO Q"
 for dir in "$DISPLAY_DIR" "$IMX219_DIR" "$OV5647_DIR" "$AUDIO_DIR"; do
 	[ -f "$dir/install.sh" ] || problem "missing folder $dir (it must sit next to this script)"
 done
+[ -f "$AUDIO_DIR/adsp-firmware.sh" ] || problem "missing $AUDIO_DIR/adsp-firmware.sh"
 for tool in gcc make dtc fdtoverlay; do
 	command -v "$tool" >/dev/null 2>&1 || problem "missing tool: $tool"
 done
@@ -238,15 +240,19 @@ echo
 echo "Step 5 of 5 - Audio"
 if [ -z "$AUDIO" ]; then
 	cat <<'EOF'
-  Two problems of the stock image can be fixed for the desktop user. Only files in
-  that user's home directory are written; no system file is changed.
+  Three problems of the stock image can be fixed. The first is a system fix (it rebuilds
+  the initramfs of the running kernel); the other two only write files in the desktop
+  user's home directory.
+    Sound card    On Arduino's kernel 7.2.x the audio DSP firmware is missing from the
+                  initramfs, so the board has no sound card at all. The fix adds it.
+                  (Nothing is changed when the kernel already handles it.)
     Sound output  The desktop opens the sound card as 24-bit, which plays very quietly on
                   this board. The fix forces 16-bit.
     Microphone    The microphone is never found, because the sound profile waits for a
                   headset-microphone detect signal (the "Mic Jack" control). This board
                   does not use microphone detect, so the signal never comes and the
                   microphone stays off. The fix makes the profile ignore it.
-    yes   apply both fixes
+    yes   apply the fixes
     no    leave audio as it is
 EOF
 	ask AUDIO "yes no" "$DEF_AUDIO"
@@ -324,6 +330,11 @@ if [ "$AUDIO" = yes ]; then
 	if [ "$DRY_RUN" != 1 ] && ! id "$AUDIO_USER" >/dev/null 2>&1; then
 		echo "the user $AUDIO_USER does not exist; the audio fixes belong to the desktop user" >&2
 		stopped "audio fixes"
+	fi
+	# First the system part: put the audio DSP firmware into the initramfs (needs root, so it
+	# cannot be part of the per-user script below). It does nothing when the kernel needs no help.
+	if ! run sh "$AUDIO_DIR/adsp-firmware.sh"; then
+		stopped "audio DSP firmware"
 	fi
 	echo "for the desktop user: $AUDIO_USER"
 	if ! run runuser -u "$AUDIO_USER" -- sh "$AUDIO_DIR/install.sh"; then

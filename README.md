@@ -88,10 +88,11 @@
 
 **Step 4 กล้อง** IMX219 ใช้ driver ที่มากับ kernel ส่วน OV5647 kernel ของ Arduino ไม่ได้เปิด driver ไว้ ตัวติดตั้งจึง build โมดูลให้ (ใช้เวลาเพิ่มเล็กน้อย) และตั้ง bus ควบคุมกล้องที่ 100 kHz เพราะกล้อง Pi v1.3 บางตัวที่เป็นของเลียนแบบไม่ผ่านที่ 400 kHz
 
-**Step 5 เสียง** ถ้าเลือก yes จะแก้ 2 อย่าง โดยเขียนเฉพาะไฟล์ในโฟลเดอร์ home ของผู้ใช้เดสก์ท็อป ไม่แก้ไฟล์ระบบ:
+**Step 5 เสียง** ถ้าเลือก yes จะแก้ 3 อย่าง อย่างแรกเป็นการแก้ระบบ (สร้าง initramfs ของ kernel ที่รันอยู่ใหม่) อีกสองอย่างเขียนเฉพาะไฟล์ในโฟลเดอร์ home ของผู้ใช้เดสก์ท็อป:
 
 | ปัญหา | สาเหตุ | สิ่งที่ทำ |
 |---|---|---|
+| **ไม่มีการ์ดเสียงเลย** (`cat /proc/asound/cards` ขึ้น `no soundcards`, Volume Control ไม่เจออุปกรณ์) | การ์ดเสียงอยู่หลัง DSP เสียง (ADSP) ซึ่ง kernel บูตตั้งแต่ช่วงต้นจาก initramfs ด้วยไฟล์ `/lib/firmware/qcom/qcm2290/adsp.mbn` kernel 7.2.x ของ Arduino ไม่ได้ประกาศไฟล์นี้ `initramfs-tools` จึงไม่คัดลอกให้ ล็อกขึ้น `Direct firmware load for qcom/qcm2290/adsp.mbn failed with error -2` และ DSP ไม่เคยบูต (kernel 7.0.x ประกาศไว้ จึงไม่เป็น) | สร้าง hook `/etc/initramfs-tools/hooks/adsp-firmware` ให้คัดลอก `adsp.mbn` เข้า initramfs ทุกครั้งที่สร้างใหม่ (รวมถึงหลังอัปเดต kernel) สร้าง initramfs ของ kernel ที่รันอยู่ใหม่ แล้วสั่ง DSP เริ่มทำงานทันทีถ้ายังดับอยู่ ไม่ทำอะไรถ้า kernel ประกาศไฟล์นี้เองแล้ว |
 | **เสียงออกเบามาก** (เล่นผ่านเดสก์ท็อปเบา แต่ `aplay` ดัง) | PipeWire เปิดการ์ดเสียงเป็น 24 บิต ซึ่งออกมาเบามากบนเส้นทางเสียงของบอร์ดนี้ | ตั้งกฎ WirePlumber ให้ใช้ 16 บิต (`S16LE`) ทั้งขาออกและขาเข้า |
 | **ระบบไม่เจอไมค์** (ไม่มีอุปกรณ์รับเสียง หรืออัดได้แต่เสียงเงียบ) | ไฟล์ UCM (โปรไฟล์เสียงของการ์ด) ตั้งให้รอสัญญาณ "Mic Jack" ซึ่งเป็นสัญญาณตรวจจับไมค์ของแจ็กหูฟัง บอร์ดนี้ไม่ใช้ขา MIC detect สัญญาณนี้จึงไม่เคยมา ระบบเลยถือว่าไม่มีไมค์เสียบอยู่และไม่เปิดเส้นทางรับเสียง | สร้างโฟลเดอร์ UCM ส่วนตัวที่เป็นลิงก์ไปไฟล์ระบบทั้งหมด ยกเว้นไฟล์ที่มีบรรทัด `JackControl "Mic Jack"` ซึ่งเป็นสำเนาจริงที่คอมเมนต์บรรทัดนั้นออก แล้วให้ WirePlumber ใช้โฟลเดอร์นี้แทน |
 
@@ -160,6 +161,7 @@ sudo sh install.sh --rotation=270 --lane=4 --bist=off --camera=ov5647 --audio=ye
 | `/etc/udev/rules.d/60-libcamera.rules` | ให้ libcamera ใช้ DMA heap ได้ (จำเป็นสำหรับ software ISP) |
 | `/var/lib/arduino-linux-config/status/media-carrier.json` | บอก App Lab ว่ามีกล้อง (ถ้ามี `arduino-linux-config`) |
 | `/etc/atd5-unoq.conf` | จำค่าที่เลือกไว้เป็นค่าเริ่มต้นรอบหน้า |
+| `/etc/initramfs-tools/hooks/adsp-firmware` | hook ให้ initramfs มีไฟล์เฟิร์มแวร์ DSP เสียง (เฉพาะเมื่อ kernel ไม่ประกาศไฟล์นี้เอง) |
 | `~/.config/wireplumber/wireplumber.conf.d/51-imola-audio-format.conf`<br>`~/.config/wireplumber/wireplumber.conf.d/52-imola-mic-format.conf` | กฎบังคับ 16 บิต (ขาออก / ขาเข้า) |
 | `~/.local/share/ucm2-imola/`<br>`~/.config/systemd/user/wireplumber.service.d/imola-mic.conf` | โฟลเดอร์ UCM ส่วนตัว (ลิงก์ไปไฟล์ระบบ ยกเว้นไฟล์ที่แก้) และตัวบอก WirePlumber ให้ใช้โฟลเดอร์นั้น (เฉพาะเมื่อไฟล์ UCM ของระบบยังมีบรรทัด Mic Jack ที่ใช้งานอยู่) |
 
@@ -180,6 +182,7 @@ cam -l                                        # กล้อง (libcamera ต�
 sudo sh imx219-camera/rollback.sh
 sudo sh ili9881d-driver/rollback.sh
 sh audio-fix/rollback.sh          # ไม่ต้องใช้ sudo ต้องรันด้วยผู้ใช้เดสก์ท็อปคนเดียวกับที่ติดตั้ง
+sudo sh audio-fix/adsp-firmware.sh --remove   # ลบ hook เฟิร์มแวร์ DSP เสียง (ถ้าทำแล้ว บอร์ดจะไม่มีการ์ดเสียงหลังรีบูต เว้นแต่ kernel ประกาศไฟล์นี้เอง)
 sudo reboot
 ```
 
@@ -197,6 +200,7 @@ sudo reboot
 | จอไม่ติดหลังอัปเดต kernel | การติดตั้ง kernel ใหม่ผ่าน apt เขียน device tree มาตรฐานทับ และ driver ต้องถูก build ใหม่ให้ตรง kernel รัน `install.sh` ซ้ำ |
 | ไม่เจอกล้อง | รัน `install.sh` ซ้ำ (กล้องหายถ้ามีใครติดตั้งจอแยก) และตรวจว่าเลือกเบอร์กล้องถูก |
 | ภาพจากกล้องกลับหัว | ตัวติดตั้งไม่มีตัวเลือกหมุนกล้อง เพราะ libcamera ที่ใช้ใน App Lab เปิดกล้องไม่ได้เมื่อสั่งให้เซนเซอร์พลิกภาพเอง ให้พลิกภาพในโปรแกรมที่รับภาพแทน เช่นใน Python ใช้ `cv2.flip(frame, -1)` (หมุน 180°) |
+| ไม่มีการ์ดเสียง (`no soundcards`) | รัน `install.sh` ซ้ำโดยเลือกแก้เสียง = yes (หรือ `sudo sh audio-fix/adsp-firmware.sh`) แล้วรีบูต ดูสาเหตุในหัวข้อ Step 5 ใช้ได้เฉพาะเมื่อมีไฟล์ `/lib/firmware/qcom/qcm2290/adsp.mbn` (แพ็กเกจ `firmware-qcom-soc`) |
 | ไมค์ใช้ได้แต่มีเสียงซ่า/ฮัมมาก | ปัญหาวงจรไมค์ฝั่งฮาร์ดแวร์ (ไบแอส การเดินสาย กราวด์) ไม่ใช่ซอฟต์แวร์ |
 | เสียงหรือไมค์ยังเหมือนเดิม | รีบูต หรือ logout/login ใหม่ และตรวจว่ารัน `install.sh` ด้วย `sudo` จากบัญชีเดสก์ท็อปที่ใช้งานจริง (ตัวแก้เสียงเขียนในโฟลเดอร์ home ของ `$SUDO_USER`) |
 | USB-C ไม่ส่งภาพออกจอภายนอก | เป็นไปตามที่ตั้งใจ สัญญาณ MIPI-DSI ของ UNO Q ใช้ร่วมกันระหว่างขั้วต่อ JMEDIA กับ USB-C DisplayPort ชุดนี้ส่งให้ JMEDIA เท่านั้น ถอดการติดตั้งจอเพื่อกลับไปใช้ USB-C |
