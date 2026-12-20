@@ -68,7 +68,8 @@ echo "  audio DSP: wrote $HOOK"
 # 3. Rebuild the initramfs of the running kernel and check the result.
 echo "  audio DSP: rebuilding the initramfs of $KVER (about a minute)"
 update-initramfs -u -k "$KVER"
-if ! lsinitramfs "/boot/initrd.img-$KVER" | grep -q 'qcm2290/adsp.mbn'; then
+# No "grep -q" here: it quits at the first match, which makes lsinitramfs print "zstd failed" (harmless noise).
+if ! lsinitramfs "/boot/initrd.img-$KVER" | grep 'qcm2290/adsp.mbn' >/dev/null; then
 	echo "  audio DSP: adsp.mbn is still not inside /boot/initrd.img-$KVER" >&2
 	exit 1
 fi
