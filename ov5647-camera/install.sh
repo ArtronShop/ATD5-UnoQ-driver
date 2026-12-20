@@ -10,11 +10,6 @@
 # time). It also installs ov5647.ko, a udev rule so libcamera can use the DMA heaps, and records the
 # camera in arduino-linux-config's carrier state so App Lab sees it. rollback.sh undoes all of it.
 # Re-running is safe. After a kernel update or after the display installer, run it again.
-#
-#   sudo ./install.sh [--rotation=0|180]
-#
-# --rotation: how far the camera is turned on the board. 180 gives an upright picture when the
-# camera sits upside down. Default 0.
 set -eu
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -23,14 +18,6 @@ PRE="$ESP_DTB.pre-camera"
 OVL="$HERE/build/cam.dtbo"
 BACKUP_DIR=/home/arduino/dtb-backup
 MOD_DIR="/lib/modules/$(uname -r)/updates"
-
-ROT=0
-for arg in "$@"; do
-	case "$arg" in
-	--rotation=0|--rotation=180) ROT="${arg#--rotation=}" ;;
-	*) echo "usage: sudo ./install.sh [--rotation=0|180]"; exit 1 ;;
-	esac
-done
 
 [ "$(id -u)" = 0 ] || { echo "run with sudo"; exit 1; }
 [ -f "$ESP_DTB" ] || { echo "missing $ESP_DTB; is the ESP mounted?"; exit 1; }
@@ -44,7 +31,7 @@ as_user() {
 	fi
 }
 echo "building the OV5647 module and overlay..."
-as_user sh "$HERE/build-dtb.sh" --rotation="$ROT"
+as_user sh "$HERE/build-dtb.sh"
 [ -f "$OVL" ] || { echo "missing $OVL after the build"; exit 1; }
 [ -f "$HERE/ov5647.ko" ] || { echo "missing ov5647.ko after the build"; exit 1; }
 

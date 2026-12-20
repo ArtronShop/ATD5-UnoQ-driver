@@ -32,7 +32,6 @@
 # For scripts and for testing, every answer can be given on the command line (an answer given
 # there skips its question):
 #   --rotation=0|90|180|270   --lane=4|2   --bist=on|off   --camera=imx219|ov5647   --audio=yes|no
-#   --camera-rotation=0|180
 #   --yes             do not ask for the final confirmation
 #   --reboot=yes|no   do not ask whether to reboot
 #   --dry-run         show what would be run; changes nothing and needs no root
@@ -55,7 +54,6 @@ usage: sudo sh install.sh [options]
   --lane=4|2                MIPI-DSI data lanes
   --bist=on|off             built-in test pattern
   --camera=imx219|ov5647    camera sensor
-  --camera-rotation=0|180   180 if the camera sits upside down on the board
   --audio=yes|no            apply the audio fixes (sound output and microphone)
   --yes                     do not ask for the final confirmation
   --reboot=yes|no           do not ask whether to reboot
@@ -69,7 +67,6 @@ DEF_ROTATION=270
 DEF_LANES=4
 DEF_BIST=off
 DEF_CAMERA=imx219
-DEF_CAM_ROT=0
 DEF_AUDIO=yes
 if [ -r "$CONF" ]; then
 	. "$CONF"
@@ -78,14 +75,12 @@ case "$DEF_ROTATION" in 0|90|180|270) ;; *) DEF_ROTATION=270 ;; esac
 case "$DEF_LANES" in 2|4) ;; *) DEF_LANES=4 ;; esac
 case "$DEF_BIST" in on|off) ;; *) DEF_BIST=off ;; esac
 case "$DEF_CAMERA" in imx219|ov5647) ;; *) DEF_CAMERA=imx219 ;; esac
-case "$DEF_CAM_ROT" in 0|180) ;; *) DEF_CAM_ROT=0 ;; esac
 case "$DEF_AUDIO" in yes|no) ;; *) DEF_AUDIO=yes ;; esac
 
 ROTATION=
 LANES=
 BIST=
 CAMERA=
-CAM_ROT=
 AUDIO=
 REBOOT=
 ASSUME_YES=0
@@ -97,7 +92,6 @@ for arg in "$@"; do
 	--bist=on|--bist=1) BIST=on ;;
 	--bist=off|--bist=0) BIST=off ;;
 	--camera=imx219|--camera=ov5647) CAMERA="${arg#--camera=}" ;;
-	--camera-rotation=0|--camera-rotation=180) CAM_ROT="${arg#--camera-rotation=}" ;;
 	--audio=yes|--audio=no) AUDIO="${arg#--audio=}" ;;
 	--reboot=yes|--reboot=no) REBOOT="${arg#--reboot=}" ;;
 	--yes) ASSUME_YES=1 ;;
@@ -239,16 +233,6 @@ EOF
 else
 	echo "  $CAMERA (given on the command line)"
 fi
-if [ -z "$CAM_ROT" ]; then
-	cat <<'EOF'
-  Which way up is the camera mounted? If the picture comes out upside down, choose 180.
-    0    the camera is mounted the normal way
-    180  the camera is upside down; the picture is turned to compensate
-EOF
-	ask CAM_ROT "0 180" "$DEF_CAM_ROT"
-else
-	echo "  camera rotation $CAM_ROT degrees (given on the command line)"
-fi
 
 echo
 echo "Step 5 of 5 - Audio"
@@ -282,7 +266,7 @@ echo "Settings"
 echo "  Display rotation : $ROTATION degrees"
 echo "  DSI data lanes   : $LANES"
 echo "  Test pattern     : $BIST"
-echo "  Camera           : $CAMERA_NAME, rotation $CAM_ROT degrees"
+echo "  Camera           : $CAMERA_NAME"
 echo "  Audio            : $AUDIO_TEXT"
 if [ "$ASSUME_YES" != 1 ]; then
 	echo
@@ -324,7 +308,7 @@ if [ "$CAMERA" = imx219 ] && [ -f "$OV5647_KO" ]; then
 	run rm -f "$OV5647_KO" || stopped "removing the OV5647 module"
 	run depmod -a "$KVER" || stopped "depmod"
 fi
-if ! run sh "$CAMERA_DIR/install.sh" --rotation="$CAM_ROT"; then
+if ! run sh "$CAMERA_DIR/install.sh"; then
 	stopped "camera"
 fi
 
@@ -356,7 +340,6 @@ else
 		echo "DEF_LANES=$LANES"
 		echo "DEF_BIST=$BIST"
 		echo "DEF_CAMERA=$CAMERA"
-		echo "DEF_CAM_ROT=$CAM_ROT"
 		echo "DEF_AUDIO=$AUDIO"
 	} > "$CONF.new"
 	mv "$CONF.new" "$CONF"
